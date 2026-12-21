@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#080d12" />
+  <meta name="description" content="FORONDA-34 — Laboratorio CTF de cumpleaños. Una experiencia interactiva de ciberseguridad." />
+  <title>FORONDA-34 // Birthday Lab</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='%23080d12' stroke='%237cffc2' stroke-width='2'/%3E%3Cpath d='M17 22l13 10-13 10' fill='none' stroke='%2357dfff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M34 42h13' fill='none' stroke='%237cffc2' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='49' cy='15' r='3' fill='%237cffc2'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #080d12;
+      --panel: rgba(13, 22, 29, .92);
+      --panel-2: #101b23;
+      --line: rgba(124, 255, 194, .14);
+      --green: #7cffc2;
+      --green-dim: #43c98e;
+      --cyan: #57dfff;
+      --text: #e6f2ee;
+      --muted: #7c9290;
+      --red: #ff6d79;
+      --amber: #ffc86b;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --shadow: 0 24px 80px rgba(0,0,0,.38);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text); background: var(--bg);
+      font-family: var(--sans); overflow-x: hidden;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+      background: radial-gradient(ellipse at 16% 12%, rgba(38, 139, 104, .13), transparent 32%),
+                  radial-gradient(ellipse at 82% 76%, rgba(22, 134, 158, .10), transparent 35%),
+                  linear-gradient(135deg, #080d12 0%, #091219 52%, #080d12 100%);
+    }
+    #matrix { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: .20; pointer-events: none; }
+    button, input, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .mono { font-family: var(--mono); }
+    .muted { color: var(--muted); }
+    .green { color: var(--green); }
+    .cyan { color: var(--cyan); }
+    .eyebrow { color: var(--green); font: 500 11px var(--mono); letter-spacing: .19em; text-transform: uppercase; }
+    .screen { display: none; min-height: 100vh; position: relative; }
+    .screen.active { display: block; }
+    .wrap { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      padding: 22px 0; border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; gap: 12px; align-items: center; font: 500 13px var(--mono); letter-spacing: .08em; }
+    .brand-mark {
+      width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid rgba(124,255,194,.45);
+      color: var(--green); background: rgba(124,255,194,.07); border-radius: 9px; box-shadow: 0 0 22px rgba(124,255,194,.08);
+    }
+    .top-status { display: flex; align-items: center; gap: 9px; color: var(--muted); font: 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+    .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); animation: pulse 1.8s infinite; }
+    @keyframes pulse { 50% { opacity: .35; box-shadow: 0 0 3px var(--green); } }
+
+    /* Login */
+    #loginScreen { display: grid; place-items: center; padding: 26px 0; }
+    .login-layout { width: min(1000px, calc(100% - 34px)); display: grid; grid-template-columns: 1.08fr .92fr; border: 1px solid var(--line); border-radius: 22px; overflow: hidden; background: rgba(8,15,20,.86); box-shadow: var(--shadow); }
+    .login-visual { padding: clamp(28px, 5vw, 60px); min-height: 560px; display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden; background: linear-gradient(145deg, rgba(15,40,39,.9), rgba(8,18,25,.93)); }
+    .login-visual::after { content: "34"; position: absolute; right: -18px; bottom: 36px; font: 700 clamp(150px, 23vw, 280px)/.8 var(--sans); letter-spacing: -.12em; color: rgba(124,255,194,.055); pointer-events: none; }
+    .visual-grid { position: absolute; inset: 0; opacity: .17; background-image: linear-gradient(rgba(124,255,194,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(124,255,194,.14) 1px, transparent 1px); background-size: 36px 36px; mask-image: linear-gradient(to bottom, black, transparent 92%); }
+    .visual-content { position: relative; z-index: 1; }
+    .terminal-art { margin-top: 56px; border: 1px solid rgba(124,255,194,.16); border-radius: 12px; background: rgba(3,10,13,.65); padding: 18px; max-width: 420px; box-shadow: 0 15px 45px rgba(0,0,0,.22); }
+    .terminal-art-head { display: flex; gap: 6px; margin-bottom: 17px; }
+    .terminal-art-head i { width: 7px; height: 7px; border-radius: 50%; background: #44615b; }
+    .terminal-art pre { white-space: pre-wrap; margin: 0; color: #9bc5b4; font: 11px/1.9 var(--mono); }
+    .terminal-art pre span { color: var(--green); }
+    .login-form-side { padding: clamp(28px, 4vw, 54px); display: flex; flex-direction: column; justify-content: center; }
+    .login-form-side h1 { font-size: clamp(26px, 3vw, 36px); line-height: 1.08; margin: 13px 0 12px; letter-spacing: -.04em; }
+    .login-form-side p { color: var(--muted); font-size: 13px; line-height: 1.7; margin: 0 0 30px; }
+    .field { display: grid; gap: 8px; margin-bottom: 17px; }
+    .field label { color: #9bb1aa; font: 11px var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+    .field input, .gift-textarea {
+      width: 100%; border: 1px solid rgba(124,255,194,.17); border-radius: 9px; outline: none;
+      color: var(--text); background: rgba(5,12,16,.8); padding: 14px 15px; font: 13px var(--mono); transition: .2s;
+    }
+    .field input:focus, .gift-textarea:focus { border-color: rgba(124,255,194,.65); box-shadow: 0 0 0 3px rgba(124,255,194,.07); }
+    .primary-btn, .secondary-btn, .danger-btn {
+      border: 1px solid rgba(124,255,194,.42); border-radius: 9px; padding: 13px 17px; color: #06130e;
+      background: var(--green); font: 600 12px var(--mono); letter-spacing: .05em; text-transform: uppercase;
+      transition: transform .2s, box-shadow .2s, background .2s;
+    }
+    .primary-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(124,255,194,.16); background: #9affd2; }
+    .primary-btn:active, .secondary-btn:active, .danger-btn:active { transform: translateY(0); }
+    .secondary-btn { color: var(--green); background: rgba(124,255,194,.06); border-color: rgba(124,255,194,.22); }
+    .secondary-btn:hover { background: rgba(124,255,194,.12); }
+    .danger-btn { color: #ff9da5; background: rgba(255,109,121,.08); border-color: rgba(255,109,121,.25); }
+    .btn-wide { width: 100%; }
+    .login-error { min-height: 18px; margin-top: 11px; color: var(--red); font: 11px var(--mono); }
+    .login-foot { margin-top: 26px; color: #5f7771; font: 10px/1.7 var(--mono); }
+
+    /* Dashboard */
+    .dash-content { padding: 44px 0 70px; }
+    .dash-hero { display: grid; grid-template-columns: 1.3fr .7fr; gap: 24px; align-items: stretch; margin: 34px 0 22px; }
+    .hero-card, .profile-card, .panel { border: 1px solid var(--line); border-radius: 15px; background: var(--panel); box-shadow: 0 14px 50px rgba(0,0,0,.15); }
+    .hero-card { padding: clamp(25px, 4vw, 42px); position: relative; overflow: hidden; }
+    .hero-card::after { content: ""; position: absolute; width: 280px; height: 280px; right: -100px; top: -115px; border: 1px solid rgba(87,223,255,.13); border-radius: 50%; box-shadow: 0 0 0 28px rgba(87,223,255,.025), 0 0 0 58px rgba(87,223,255,.018); }
+    .hero-card h1 { font-size: clamp(31px, 5vw, 58px); line-height: .98; letter-spacing: -.055em; max-width: 690px; margin: 20px 0 16px; position: relative; z-index: 1; }
+    .hero-card h1 span { color: var(--green); }
+    .hero-card p { max-width: 570px; color: #91a7a1; font-size: 14px; line-height: 1.8; position: relative; z-index: 1; }
+    .target-pill { display: inline-flex; gap: 9px; align-items: center; padding: 8px 11px; border: 1px solid rgba(87,223,255,.2); border-radius: 100px; color: var(--cyan); background: rgba(87,223,255,.055); font: 11px var(--mono); margin-top: 12px; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; position: relative; z-index: 1; }
+    .profile-card { padding: 25px; display: flex; flex-direction: column; justify-content: space-between; }
+    .profile-top { display: flex; align-items: center; gap: 15px; }
+    .avatar { width: 58px; height: 58px; border-radius: 15px; border: 1px solid rgba(124,255,194,.33); background: linear-gradient(145deg, rgba(124,255,194,.18), rgba(87,223,255,.08)); display: grid; place-items: center; color: var(--green); font: 700 20px var(--mono); }
+    .profile-card h2 { font-size: 17px; margin: 0 0 5px; }
+    .profile-card p { color: var(--muted); font: 11px var(--mono); margin: 0; }
+    .profile-meta { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 25px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+    .meta-value { font: 17px var(--mono); color: var(--green); margin-top: 5px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13px; margin: 14px 0 25px; }
+    .kpi { padding: 19px; border: 1px solid var(--line); border-radius: 12px; background: rgba(11,20,26,.86); }
+    .kpi-label { color: var(--muted); font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+    .kpi-value { margin-top: 10px; font: 23px var(--mono); color: var(--green); }
+    .kpi small { display: block; margin-top: 4px; color: #60736f; font: 10px var(--mono); }
+    .mission-panel { padding: 25px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 19px; }
+    .section-head h3 { font-size: 15px; margin: 0; letter-spacing: -.02em; }
+    .progress-track { height: 6px; width: 100%; border-radius: 9px; overflow: hidden; background: #1b2b31; margin: 17px 0 20px; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green-dim), var(--cyan)); box-shadow: 0 0 14px rgba(124,255,194,.4); transition: width .35s; }
+    .mission-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+    .mission-step { padding: 13px 12px; min-height: 90px; border: 1px solid rgba(124,255,194,.10); border-radius: 9px; background: rgba(6,13,17,.55); opacity: .72; }
+    .mission-step.done { opacity: 1; border-color: rgba(124,255,194,.35); background: rgba(124,255,194,.055); }
+    .step-num { color: #58716b; font: 10px var(--mono); }
+    .mission-step.done .step-num { color: var(--green); }
+    .step-name { margin-top: 10px; font-size: 11px; color: #c5d5cf; }
+    .step-state { margin-top: 6px; color: var(--muted); font: 9px var(--mono); text-transform: uppercase; }
+    .mission-step.done .step-state { color: var(--green); }
+    .dash-bottom { display: flex; justify-content: space-between; gap: 16px; align-items: center; margin-top: 18px; color: var(--muted); font: 10px var(--mono); }
+    .scroll-cue {
+      position: fixed; z-index: 12; left: 50%; bottom: 18px;
+      display: flex; flex-direction: column; align-items: center; gap: 7px;
+      padding: 10px 17px 9px; border: 1px solid rgba(124,255,194,.38); border-radius: 999px;
+      color: var(--green); background: rgba(5,14,18,.92); backdrop-filter: blur(10px);
+      box-shadow: 0 0 28px rgba(124,255,194,.12); cursor: pointer;
+      font: 10px var(--mono); letter-spacing: .12em; text-transform: uppercase;
+      opacity: 0; visibility: hidden; pointer-events: none;
+      transform: translate(-50%, 12px); transition: opacity .25s, transform .25s, visibility .25s;
+    }
+    .scroll-cue.show { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); }
+    .scroll-cue-arrow { font: 26px/1 var(--mono); animation: scrollCueBounce 1.15s ease-in-out infinite; }
+    @keyframes scrollCueBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(7px); } }
+
+    /* Lab */
+    .lab-content { padding: 25px 0 45px; }
+    .lab-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin: 16px 0 19px; }
+    .lab-heading h1 { font-size: clamp(24px, 4vw, 38px); margin: 7px 0 5px; letter-spacing: -.04em; }
+    .lab-heading p { color: var(--muted); font: 11px var(--mono); margin: 0; }
+    .lab-heading-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .lab-grid { display: grid; grid-template-columns: minmax(0, 1fr) 265px; gap: 15px; align-items: start; }
+    .terminal-panel { overflow: hidden; border: 1px solid rgba(124,255,194,.22); border-radius: 14px; background: rgba(3,9,13,.94); box-shadow: var(--shadow); }
+    .terminal-titlebar { display: flex; align-items: center; justify-content: space-between; padding: 12px 15px; background: #101b21; border-bottom: 1px solid rgba(124,255,194,.12); }
+    .window-dots { display: flex; gap: 6px; }
+    .window-dots i { width: 8px; height: 8px; border-radius: 50%; background: #375047; }
+    .terminal-title { color: #9bb7ac; font: 10px var(--mono); letter-spacing: .09em; }
+    .terminal-body { height: 480px; overflow-y: auto; padding: 18px 19px; scrollbar-color: #24483d #081014; scrollbar-width: thin; }
+    .terminal-line { color: #bbcec6; font: 12px/1.75 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .terminal-line.muted-line { color: #69817a; }
+    .terminal-line.success-line { color: var(--green); }
+    .terminal-line.info-line { color: var(--cyan); }
+    .terminal-line.error-line { color: #ff8790; }
+    .terminal-line.warning-line { color: var(--amber); }
+    .terminal-line .prompt { color: var(--green); }
+    .terminal-line .path { color: var(--cyan); }
+    .input-row { display: flex; align-items: center; gap: 9px; border-top: 1px solid rgba(124,255,194,.12); padding: 13px 17px; background: rgba(10,18,23,.9); }
+    .input-prompt { color: var(--green); font: 12px var(--mono); white-space: nowrap; }
+    #commandInput { min-width: 0; flex: 1; outline: none; border: 0; color: #e5f7ee; background: transparent; font: 12px var(--mono); caret-color: var(--green); }
+    #commandInput::placeholder { color: #4d625d; }
+    .send-btn { border: 1px solid rgba(124,255,194,.2); border-radius: 7px; color: var(--green); padding: 8px 11px; background: rgba(124,255,194,.06); font: 10px var(--mono); }
+    .send-btn:hover { background: rgba(124,255,194,.14); }
+    .quickbar { display: flex; gap: 7px; overflow-x: auto; padding: 11px 13px; border-top: 1px solid rgba(124,255,194,.09); background: #0a1217; scrollbar-width: thin; }
+    .chip { flex: 0 0 auto; border: 1px solid rgba(87,223,255,.18); color: #83bfc0; background: rgba(87,223,255,.045); border-radius: 100px; padding: 7px 10px; font: 10px var(--mono); transition: .18s; }
+    .chip:hover, .chip:focus-visible { color: var(--cyan); border-color: rgba(87,223,255,.55); background: rgba(87,223,255,.10); }
+    .side-column { display: grid; gap: 13px; }
+    .side-panel { padding: 17px; border: 1px solid var(--line); border-radius: 12px; background: rgba(12,21,27,.91); }
+    .side-panel h3 { margin: 0 0 14px; color: #c9d8d2; font-size: 12px; }
+    .objective { display: flex; gap: 9px; align-items: flex-start; margin: 12px 0; color: #91a7a0; font-size: 11px; line-height: 1.45; }
+    .objective .check { color: #536a63; font: 12px var(--mono); }
+    .objective.done { color: var(--green); }
+    .objective.done .check { color: var(--green); }
+    .side-divider { height: 1px; background: var(--line); margin: 14px 0; }
+    .target-row { display: flex; justify-content: space-between; gap: 10px; margin: 9px 0; color: var(--muted); font: 10px var(--mono); }
+    .target-row strong { color: #b8ccc4; font-weight: 400; }
+    .notice { color: #839890; font: 10px/1.65 var(--mono); }
+    .mobile-hint { display: none; color: var(--muted); font: 10px var(--mono); margin: 9px 0 0; }
+
+    /* Victory */
+    .victory-overlay { display: none; position: fixed; inset: 0; z-index: 20; padding: 18px; overflow-y: auto; place-items: center; background: rgba(1,6,9,.88); backdrop-filter: blur(12px); }
+    .victory-overlay.show { display: grid; }
+    .victory-card { width: min(650px, 100%); border: 1px solid rgba(124,255,194,.38); border-radius: 18px; padding: clamp(24px, 5vw, 46px); background: linear-gradient(150deg, #11221f, #0b151c 66%); box-shadow: 0 0 90px rgba(124,255,194,.12); text-align: center; position: relative; overflow: hidden; }
+    .victory-card::before { content: ""; position: absolute; width: 260px; height: 260px; left: calc(50% - 130px); top: -210px; border-radius: 50%; box-shadow: 0 0 0 30px rgba(124,255,194,.045), 0 0 0 65px rgba(124,255,194,.025), 0 0 0 100px rgba(124,255,194,.015); }
+    .trophy { width: 62px; height: 62px; border: 1px solid rgba(124,255,194,.35); border-radius: 18px; color: var(--green); display: grid; place-items: center; margin: 0 auto 20px; font-size: 25px; background: rgba(124,255,194,.08); box-shadow: 0 0 25px rgba(124,255,194,.10); }
+    .victory-card h2 { margin: 0 0 10px; font-size: clamp(28px, 5vw, 43px); letter-spacing: -.05em; }
+    .victory-card > p { color: #9ab0a7; line-height: 1.7; font-size: 13px; }
+    .flag-box { border: 1px dashed rgba(124,255,194,.4); border-radius: 9px; padding: 13px; margin: 22px 0; color: var(--green); background: rgba(124,255,194,.055); font: 13px var(--mono); overflow-wrap: anywhere; }
+    .gift-label { display: block; text-align: left; color: #a9beb5; margin-bottom: 8px; font: 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+    .gift-textarea { min-height: 105px; resize: vertical; line-height: 1.6; text-align: left; }
+    .victory-actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+    .confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+    .confetti i { position: absolute; top: -20px; width: 5px; height: 10px; background: var(--green); animation: fall 4s linear infinite; opacity: .7; }
+    .confetti i:nth-child(3n) { background: var(--cyan); animation-duration: 5s; }
+    .confetti i:nth-child(2n) { animation-delay: -2s; }
+    @keyframes fall { to { transform: translateY(700px) rotate(540deg); opacity: 0; } }
+    .toast { position: fixed; z-index: 30; right: 20px; bottom: 20px; max-width: calc(100% - 40px); border: 1px solid rgba(124,255,194,.3); border-radius: 9px; padding: 11px 15px; color: var(--green); background: #10201c; box-shadow: var(--shadow); font: 11px var(--mono); opacity: 0; transform: translateY(10px); transition: .25s; pointer-events: none; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+
+    /* FORONDA-34 // visual upgrade */
+    body::after {
+      content: ""; position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: .12;
+      background: repeating-linear-gradient(to bottom, transparent 0 3px, rgba(124,255,194,.055) 4px);
+      mix-blend-mode: screen;
+    }
+    .screen.active { animation: screenEnter .42s cubic-bezier(.2,.75,.25,1) both; }
+    @keyframes screenEnter { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+    .topbar { position: relative; }
+    .topbar::after { content: ""; position: absolute; bottom: -1px; left: 0; width: 22%; height: 1px; background: linear-gradient(90deg,var(--green),transparent); box-shadow: 0 0 13px rgba(124,255,194,.55); }
+    .brand-mark { box-shadow: 0 0 18px rgba(124,255,194,.16), inset 0 0 12px rgba(124,255,194,.08); position: relative; }
+    .brand-mark::after { content: ""; position: absolute; inset: -5px; border: 1px solid rgba(124,255,194,.12); border-radius: 12px; animation: markPulse 3s ease-in-out infinite; }
+    @keyframes markPulse { 50% { transform: scale(1.09); opacity: .25; } }
+    .login-layout { position: relative; isolation: isolate; border-color: rgba(124,255,194,.25); box-shadow: 0 30px 100px rgba(0,0,0,.5), 0 0 70px rgba(31,173,129,.08); }
+    .login-layout::before { content: ""; position: absolute; z-index: -1; inset: -1px; border-radius: inherit; padding: 1px; background: linear-gradient(135deg,rgba(124,255,194,.55),transparent 33%,rgba(87,223,255,.32) 70%,transparent); -webkit-mask: linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+    .login-visual { background: radial-gradient(circle at 82% 20%,rgba(24,198,154,.18),transparent 32%),linear-gradient(145deg,rgba(15,40,39,.97),rgba(5,13,21,.98)); }
+    .login-visual::before { content: ""; position: absolute; width: 360px; height: 360px; right: -170px; top: -150px; border: 1px solid rgba(87,223,255,.2); border-radius: 50%; box-shadow: 0 0 0 24px rgba(87,223,255,.025),0 0 0 58px rgba(124,255,194,.025),0 0 70px rgba(87,223,255,.08); }
+    .terminal-art { position: relative; border-color: rgba(124,255,194,.28); box-shadow: 0 14px 48px rgba(0,0,0,.36),inset 0 0 26px rgba(124,255,194,.035); }
+    .terminal-art::after { content: "LIVE FEED // 34"; position: absolute; right: 15px; top: 14px; color: #55796d; font: 8px var(--mono); letter-spacing: .12em; }
+    .login-form-side { background: linear-gradient(160deg,rgba(13,23,29,.98),rgba(7,13,18,.98)); }
+    .login-form-side h1 { text-shadow: 0 0 34px rgba(124,255,194,.10); }
+    .field input { background: rgba(3,10,14,.88); }
+    .primary-btn { box-shadow: 0 0 20px rgba(124,255,194,.10),inset 0 1px rgba(255,255,255,.26); }
+    .primary-btn:hover { box-shadow: 0 8px 30px rgba(124,255,194,.24); }
+    .dash-content { position: relative; }
+    .dash-content::before { content: "F34 // SECURE LAB"; position: absolute; right: 0; top: 43px; color: rgba(124,255,194,.20); font: 9px var(--mono); letter-spacing: .2em; }
+    .hero-card { isolation: isolate; border-color: rgba(124,255,194,.23); background: radial-gradient(ellipse at 88% 12%,rgba(31,178,149,.12),transparent 38%),linear-gradient(145deg,rgba(14,31,34,.97),rgba(8,16,24,.98)); }
+    .hero-card::before { content: ""; position: absolute; z-index: -1; right: -90px; bottom: -150px; width: 390px; height: 390px; border-radius: 50%; background: radial-gradient(circle,rgba(31,210,162,.10),rgba(37,178,198,.035) 36%,transparent 68%); animation: auroraPulse 7s ease-in-out infinite; }
+    @keyframes auroraPulse { 50% { transform: scale(1.16); opacity: .55; } }
+    .hero-card::after { border-color: rgba(87,223,255,.19); box-shadow: 0 0 0 28px rgba(87,223,255,.035),0 0 0 58px rgba(87,223,255,.025),0 0 0 92px rgba(124,255,194,.015),0 0 60px rgba(87,223,255,.07); }
+    .hero-card h1 { text-shadow: 0 4px 35px rgba(0,0,0,.32); }
+    .hero-card h1 span { text-shadow: 0 0 25px rgba(124,255,194,.18); }
+    .target-pill { box-shadow: inset 0 0 14px rgba(87,223,255,.04),0 0 20px rgba(87,223,255,.035); }
+
+    .radar-widget { display: flex; align-items: center; gap: 14px; margin-top: 22px; padding: 12px; border: 1px solid rgba(87,223,255,.14); border-radius: 11px; background: rgba(3,12,17,.44); position: relative; z-index: 1; }
+    .radar-screen { width: 66px; height: 66px; flex: 0 0 66px; position: relative; overflow: hidden; border: 1px solid rgba(124,255,194,.28); border-radius: 50%; background: radial-gradient(circle,rgba(124,255,194,.12),rgba(5,20,22,.88) 70%); box-shadow: inset 0 0 18px rgba(124,255,194,.12),0 0 18px rgba(124,255,194,.06); }
+    .radar-ring { position:absolute; border:1px solid rgba(124,255,194,.2); border-radius:50%; inset:10px; }
+    .radar-ring-two { inset:21px; border-color:rgba(87,223,255,.22); }
+    .radar-cross { position:absolute; display:block; background:rgba(124,255,194,.15); }
+    .radar-cross-x { height:1px; left:0; right:0; top:50%; }
+    .radar-cross-y { width:1px; top:0; bottom:0; left:50%; }
+    .radar-sweep { position:absolute; inset:0; border-radius:50%; background:conic-gradient(from 0deg,transparent 0 72%,rgba(124,255,194,.34) 95%,transparent 100%); animation:radarSpin 4s linear infinite; }
+    .radar-point { position:absolute; width:5px; height:5px; top:22px; left:38px; border-radius:50%; background:var(--cyan); box-shadow:0 0 9px var(--cyan),0 0 18px rgba(87,223,255,.8); animation:radarBlink 1.5s ease-in-out infinite; }
+    @keyframes radarSpin { to { transform:rotate(360deg); } }
+    @keyframes radarBlink { 50% { opacity:.3; transform:scale(.65); } }
+    .radar-copy { display:grid; gap:5px; min-width:0; }
+    .radar-copy .eyebrow { font-size:8px; }
+    .radar-copy strong { color:var(--cyan); font:12px var(--mono); letter-spacing:.08em; }
+    .radar-copy small { display:flex; align-items:center; gap:7px; color:#708c82; font:8px var(--mono); letter-spacing:.08em; }
+
+    .profile-card { position: relative; overflow: hidden; background: radial-gradient(circle at 90% 12%,rgba(87,223,255,.10),transparent 38%),linear-gradient(160deg,rgba(15,27,35,.96),rgba(8,15,21,.96)); border-color: rgba(87,223,255,.20); }
+    .profile-card::after { content: "34"; position: absolute; right: 10px; bottom: -27px; color: rgba(87,223,255,.055); font: 900 145px/.8 var(--sans); letter-spacing: -.12em; pointer-events: none; }
+    .avatar { position: relative; box-shadow: 0 0 22px rgba(124,255,194,.12),inset 0 0 18px rgba(124,255,194,.12); }
+    .avatar::after { content: ""; position: absolute; inset: -6px; border: 1px dashed rgba(124,255,194,.28); border-radius: 19px; animation: avatarOrbit 16s linear infinite; }
+    @keyframes avatarOrbit { to { transform: rotate(360deg); } }
+    .kpi { position: relative; overflow: hidden; background: linear-gradient(145deg,rgba(14,26,33,.95),rgba(8,15,20,.95)); transition: transform .22s,border-color .22s,box-shadow .22s; }
+    .kpi::after { content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; background: linear-gradient(90deg,transparent,rgba(124,255,194,.42),transparent); }
+    .kpi:hover { transform: translateY(-4px); border-color: rgba(124,255,194,.30); box-shadow: 0 13px 35px rgba(0,0,0,.22),0 0 22px rgba(124,255,194,.055); }
+    .kpi-value { text-shadow: 0 0 18px rgba(124,255,194,.16); }
+    .mission-panel { position: relative; overflow: hidden; background: linear-gradient(145deg,rgba(13,23,29,.97),rgba(7,14,19,.97)); }
+    .mission-panel::before { content: "MISSION CONTROL"; position: absolute; right: 24px; top: 20px; color: rgba(124,255,194,.12); font: 9px var(--mono); letter-spacing: .2em; }
+    .mission-step { position: relative; overflow: hidden; transition: .2s ease; }
+    .mission-step:hover { transform: translateY(-2px); border-color: rgba(87,223,255,.30); }
+    .mission-step.active { opacity: 1; border-color: rgba(87,223,255,.42); background: linear-gradient(145deg,rgba(87,223,255,.09),rgba(124,255,194,.035)); box-shadow: inset 0 0 18px rgba(87,223,255,.035),0 0 18px rgba(87,223,255,.04); }
+    .mission-step.active .step-num,.mission-step.active .step-state { color: var(--cyan); }
+    .mission-step.active::after { content: "ACTIVE"; position: absolute; right: 8px; top: 9px; color: rgba(87,223,255,.6); font: 7px var(--mono); letter-spacing: .09em; }
+    .progress-fill { background-size: 200% 100%; animation: progressFlow 3s linear infinite; }
+    @keyframes progressFlow { to { background-position: 200% 0; } }
+    .scroll-cue { box-shadow: 0 0 32px rgba(124,255,194,.16),0 7px 28px rgba(0,0,0,.34); }
+    .lab-heading { padding: 7px 0 13px; }
+    .lab-heading h1 { text-shadow: 0 0 28px rgba(124,255,194,.08); }
+    .lab-heading-actions .secondary-btn { border-color: rgba(87,223,255,.27); color: var(--cyan); }
+    .lab-hud-row { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; margin: 0 0 14px; }
+    .hud-cell { padding: 12px 14px; border: 1px solid rgba(124,255,194,.13); border-radius: 10px; background: linear-gradient(135deg,rgba(12,25,30,.94),rgba(7,14,19,.94)); min-width: 0; }
+    .hud-cell span { display: block; color: #708981; font: 8px var(--mono); letter-spacing: .16em; text-transform: uppercase; }
+    .hud-cell strong { display: block; margin-top: 7px; color: var(--cyan); font: 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .terminal-panel { position: relative; border-color: rgba(124,255,194,.32); box-shadow: 0 24px 70px rgba(0,0,0,.42),0 0 38px rgba(124,255,194,.055); }
+    .terminal-titlebar { background: linear-gradient(90deg,#14252a,#0d171e); }
+    .window-dots i:nth-child(1) { background: #ff6875; box-shadow: 0 0 8px rgba(255,104,117,.4); }
+    .window-dots i:nth-child(2) { background: #ffc86b; box-shadow: 0 0 8px rgba(255,200,107,.3); }
+    .window-dots i:nth-child(3) { background: #7cffc2; box-shadow: 0 0 8px rgba(124,255,194,.4); }
+    .terminal-body { background: radial-gradient(ellipse at 8% 0%,rgba(25,104,78,.10),transparent 38%),repeating-linear-gradient(0deg,rgba(124,255,194,.018) 0 1px,transparent 1px 29px),#03090d; }
+    .terminal-body::-webkit-scrollbar { width: 7px; }
+    .terminal-body::-webkit-scrollbar-thumb { background: rgba(124,255,194,.22); border-radius: 20px; }
+    .terminal-line.success-line { text-shadow: 0 0 12px rgba(124,255,194,.12); }
+    .input-row { background: linear-gradient(90deg,rgba(14,29,30,.98),rgba(8,16,21,.98)); }
+    #commandInput { min-height: 26px; }
+    .send-btn { padding-inline: 14px; box-shadow: inset 0 0 12px rgba(124,255,194,.055); }
+    .chip { box-shadow: inset 0 0 12px rgba(87,223,255,.025); }
+    .chip:active { transform: scale(.96); }
+    .side-panel { position: relative; overflow: hidden; background: linear-gradient(145deg,rgba(13,24,30,.97),rgba(7,14,19,.97)); transition: border-color .2s,transform .2s; }
+    .side-panel:hover { border-color: rgba(124,255,194,.26); transform: translateY(-2px); }
+    .side-panel h3 { letter-spacing: .01em; }
+    .objective { padding: 5px 0; border-bottom: 1px solid rgba(124,255,194,.055); }
+    .objective:last-child { border-bottom: 0; }
+    .objective.done .check { text-shadow: 0 0 12px rgba(124,255,194,.45); }
+    .target-row strong { color: var(--cyan); }
+    .victory-card { box-shadow: 0 0 100px rgba(124,255,194,.16),0 30px 100px rgba(0,0,0,.55); }
+    .trophy { animation: trophyFloat 3s ease-in-out infinite; }
+    @keyframes trophyFloat { 50% { transform: translateY(-6px) rotate(3deg); box-shadow: 0 0 36px rgba(124,255,194,.2); } }
+    .toast { backdrop-filter: blur(10px); }
+
+    @media (max-width: 850px) {
+      .lab-hud-row { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width: 650px) {
+      .dash-content::before { top: 10px; font-size: 7px; }
+      .hero-card::after { opacity: .45; right: -175px; }
+      .mission-panel::before { display: none; }
+      .lab-hud-row { gap: 7px; }
+      .hud-cell { padding: 10px; }
+      .hud-cell strong { font-size: 9px; }
+      .lab-heading { gap: 12px; }
+      .terminal-panel { border-radius: 11px; }
+    }
+
+    @media (max-width: 850px) {
+      .dash-hero { grid-template-columns: 1fr; }
+      .profile-card { min-height: 170px; }
+      .lab-grid { grid-template-columns: 1fr; }
+      .side-column { grid-template-columns: repeat(2, 1fr); }
+      .mission-list { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 650px) {
+      .wrap { width: min(100% - 26px, 1180px); }
+      .login-layout { grid-template-columns: 1fr; width: min(450px, calc(100% - 26px)); }
+      .login-visual { min-height: 250px; padding: 25px; }
+      .terminal-art { margin-top: 24px; padding: 12px; }
+      .terminal-art pre { font-size: 10px; }
+      .login-form-side { padding: 27px 24px 30px; }
+      .login-form-side h1 { font-size: 28px; }
+      .topbar { padding: 16px 0; }
+      .top-status { font-size: 9px; }
+      .dash-content { padding-top: 28px; }
+      .hero-card { padding: 25px 22px; }
+      .hero-card h1 { font-size: 37px; }
+      .hero-card p { font-size: 12px; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .kpi { padding: 14px; }
+      .kpi-value { font-size: 20px; }
+      .mission-panel { padding: 18px; }
+      .mission-list { grid-template-columns: repeat(2, 1fr); }
+      .dash-bottom { align-items: flex-start; flex-direction: column; }
+      .lab-content { padding-top: 17px; }
+      .lab-heading { flex-direction: column; margin-top: 10px; }
+      .lab-heading-actions { width: 100%; }
+      .lab-heading-actions button { flex: 1; }
+      .terminal-body { height: 52vh; min-height: 330px; max-height: 520px; padding: 14px 12px; }
+      .terminal-line { font-size: 11px; }
+      .input-row { padding: 12px 10px; gap: 6px; }
+      .input-prompt { font-size: 10px; }
+      #commandInput { font-size: 11px; }
+      .send-btn { padding: 8px; }
+      .quickbar { padding: 10px; }
+      .mobile-hint { display: block; }
+      .side-column { grid-template-columns: 1fr; }
+      .side-panel { padding: 15px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="matrix" aria-hidden="true"></canvas>
+
+  <!-- LOGIN -->
+  <main id="loginScreen" class="screen active">
+    <section class="login-layout" aria-label="Inicio de sesión del laboratorio">
+      <div class="login-visual">
+        <div class="visual-grid"></div>
+        <div class="visual-content">
+          <div class="brand"><span class="brand-mark">&gt;_</span><span>FORONDA<span class="green">-34</span> <span class="muted">/ BIRTHDAY LAB</span></span></div>
+          <div style="margin-top:48px">
+            <div class="eyebrow">// acceso restringido · laboratorio privado</div>
+            <h2 style="font-size:clamp(30px,4vw,47px);line-height:1.02;letter-spacing:-.05em;margin:17px 0 12px">One target.<br><span class="green">One legend.</span></h2>
+            <p style="max-width:360px;color:#8fa8a0;font-size:13px;line-height:1.8">Un laboratorio creado para celebrar 34 años de curiosidad, código y pensamiento fuera de la caja.</p>
+          </div>
+          <div class="terminal-art">
+            <div class="terminal-art-head"><i></i><i></i><i></i></div>
+            <pre><span>┌──(george㉿foronda)-[~]</span>
+└─$ ./birthday_lab.sh
+
+[+] Initializing challenge...
+[+] Target: 10.10.34.34
+[+] Difficulty: MEDIUM / HARD
+[+] Objective: become root
+
+<span>[ SYSTEM READY ]</span></pre>
+          </div>
+        </div>
+        <div class="visual-content mono" style="font-size:10px;color:#648078;letter-spacing:.08em">AUTHORIZED PLAYER ONLY <span style="float:right">BUILD 34.2.0 // NEON OVERDRIVE</span></div>
+      </div>
+      <div class="login-form-side">
+        <div class="eyebrow">authentication required</div>
+        <h1>Bienvenido al<br><span class="green">sistema, George.</span></h1>
+        <p>Identifícate para desbloquear el reto. Tu progreso se guarda automáticamente en este dispositivo.</p>
+        <form id="loginForm" autocomplete="off">
+          <div class="field"><label for="username">Username</label><input id="username" name="username" type="text" placeholder="George" autocomplete="username" required /></div>
+          <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" placeholder="••••••••••" autocomplete="current-password" required /></div>
+          <button class="primary-btn btn-wide" type="submit">Iniciar sesión <span aria-hidden="true">↗</span></button>
+          <div id="loginError" class="login-error" role="alert"></div>
+        </form>
+        <div class="login-foot">SESSION ENCRYPTION: SIMULATED<br>LOCAL STORAGE: ENABLED<br>NO EXTERNAL CONNECTIONS</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- DASHBOARD -->
+  <section id="dashboardScreen" class="screen">
+    <div class="wrap">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">&gt;_</span><span>FORONDA<span class="green">-34</span></span></div>
+        <div class="top-status"><span class="pulse"></span> lab environment online</div>
+      </header>
+      <div class="dash-content">
+        <div class="eyebrow">// private birthday challenge · exclusive access</div>
+        <div class="dash-hero">
+          <section class="hero-card">
+            <div class="eyebrow">the target is waiting</div>
+            <h1>Jorge Andrés<br><span>González Foronda</span></h1>
+            <p>34 años construyendo, explorando y resolviendo. Hoy el reto no es escribir más código: es seguir cada pista, entender el sistema y llegar hasta el último nivel.</p>
+            <div class="target-pill"><span class="pulse"></span> TARGET // 10.10.34.34 <span style="color:#678f91">·</span> DIFFICULTY: MEDIUM-HARD</div>
+            <div class="hero-actions">
+              <button id="startChallengeBtn" class="primary-btn">Empezar el reto <span>→</span></button>
+              <button id="continueChallengeBtn" class="secondary-btn" style="display:none">Continuar sesión</button>
+            </div>
+          </section>
+          <aside class="profile-card">
+            <div class="profile-top">
+              <div class="avatar">JG</div>
+              <div><h2>George</h2><p>FULL STACK DEVELOPER</p></div>
+            </div>
+            <div class="profile-meta">
+              <div><div class="eyebrow">AGE</div><div class="meta-value">34 <span style="font-size:11px;color:var(--muted)">YEARS</span></div></div>
+              <div><div class="eyebrow">ACCESS</div><div class="meta-value" style="font-size:15px">PLAYER 001</div></div>
+              <div><div class="eyebrow">SPECIALTY</div><div class="meta-value" style="font-size:12px">FULL STACK</div></div>
+              <div><div class="eyebrow">STATUS</div><div class="meta-value" style="font-size:12px">READY</div></div>
+            </div>
+            <div class="radar-widget" aria-hidden="true">
+              <div class="radar-screen"><i class="radar-cross radar-cross-x"></i><i class="radar-cross radar-cross-y"></i><i class="radar-sweep"></i><i class="radar-point"></i><i class="radar-ring radar-ring-one"></i><i class="radar-ring radar-ring-two"></i></div>
+              <div class="radar-copy"><span class="eyebrow">TARGET ACQUIRED</span><strong>10.10.34.34</strong><small><span class="pulse"></span> SIGNAL STABLE · 34°N</small></div>
+            </div>
+          </aside>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi"><div class="kpi-label">Challenge progress</div><div class="kpi-value" id="kpiProgress">0%</div><small>MISSION COMPLETION</small></div>
+          <div class="kpi"><div class="kpi-label">Objectives</div><div class="kpi-value" id="kpiObjectives">0/10</div><small>CHECKPOINTS CLEARED</small></div>
+          <div class="kpi"><div class="kpi-label">Commands used</div><div class="kpi-value" id="kpiCommands">0</div><small>TERMINAL ACTIVITY</small></div>
+          <div class="kpi"><div class="kpi-label">Current level</div><div class="kpi-value" id="kpiLevel" style="font-size:17px">INIT</div><small>ACCESS TIER</small></div>
+        </div>
+        <section id="missionOverview" class="panel mission-panel">
+          <div class="section-head"><div><div class="eyebrow">mission overview</div><h3 style="margin-top:6px">Ruta de intrusión simulada</h3></div><div class="mono muted" id="dashProgressLabel" style="font-size:11px">0 / 10 COMPLETE</div></div>
+          <div class="progress-track"><div id="dashProgressBar" class="progress-fill"></div></div>
+          <div id="dashboardMissionList" class="mission-list"></div>
+          <div class="dash-bottom"><span>PROGRESS AUTOSAVED // LOCAL DEVICE</span><button id="resetProgressBtn" class="danger-btn">Reiniciar progreso</button></div>
+        </section>
+      </div>
+    </div>
+    <button id="scrollCue" class="scroll-cue" type="button" aria-label="Desplazarse hacia abajo para ver el resumen de misiones">
+      <span>DESPLÁZATE HACIA ABAJO</span>
+      <span class="scroll-cue-arrow" aria-hidden="true">↓</span>
+    </button>
+  </section>
+
+  <!-- LAB -->
+  <section id="labScreen" class="screen">
+    <div class="wrap">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">&gt;_</span><span>FORONDA<span class="green">-34</span> <span class="muted">/ TERMINAL</span></span></div>
+        <div class="top-status"><span class="pulse"></span> simulated target online</div>
+      </header>
+      <div class="lab-content">
+        <div class="lab-heading">
+          <div><div class="eyebrow">// one continuous session · player: george</div><h1 id="labLevelTitle">Level 01. <span class="green">Reconocimiento.</span></h1><p>ENDPOINT: <span id="labTarget">10.10.34.34</span> <span style="color:#344b4a">|</span> CHANNEL: <span id="sessionMode">LOCAL</span> <span style="color:#344b4a">|</span> <span id="labPercent">0% COMPLETE</span></p></div>
+          <div class="lab-heading-actions"><button id="backDashboardBtn" class="secondary-btn">← Desconectar</button><button id="labResetBtn" class="danger-btn">Reset</button></div>
+        </div>
+        <div class="lab-hud-row" aria-label="Estado del laboratorio">
+          <div class="hud-cell"><span>OPERATOR</span><strong>GEORGE // PLAYER 001</strong></div>
+          <div class="hud-cell"><span>TARGET STATUS</span><strong id="hudTargetStatus">UNMAPPED</strong></div>
+          <div class="hud-cell"><span>ACCESS TIER</span><strong id="hudAccessTier">LOCAL USER</strong></div>
+          <div class="hud-cell"><span>MISSION CLEARANCE</span><strong id="hudMissionProgress">00 / 10</strong></div>
+        </div>
+        <div class="lab-grid">
+          <section class="terminal-panel" aria-label="Terminal interactiva">
+            <div class="terminal-titlebar"><div class="window-dots"><i></i><i></i><i></i></div><div class="terminal-title" id="terminalTitle">george@foronda-34: ~ — 80x24</div><div class="terminal-title" style="color:var(--green)">● LIVE</div></div>
+            <div id="terminalOutput" class="terminal-body" aria-live="polite" aria-label="Salida de terminal"></div>
+            <form id="commandForm" class="input-row" autocomplete="off">
+              <span id="terminalPrompt" class="input-prompt">george@lab:~$</span>
+              <input id="commandInput" type="text" placeholder="Escribe un comando..." spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Comando" />
+              <button type="submit" class="send-btn">RUN ↵</button>
+            </form>
+            <div id="quickbar" class="quickbar" aria-label="Comandos rápidos"></div>
+          </section>
+          <aside class="side-column">
+            <section class="side-panel">
+              <div class="eyebrow">10 mission objectives</div>
+              <h3 style="margin-top:7px">Operation FORONDA</h3>
+              <div id="objectiveList"></div>
+            </section>
+            <section class="side-panel">
+              <div class="eyebrow">target information</div>
+              <h3 style="margin-top:7px">Machine details</h3>
+              <div class="target-row"><span>Address</span><strong>10.10.34.34</strong></div>
+              <div class="target-row"><span>OS</span><strong id="targetOs">Unknown</strong></div>
+              <div class="target-row"><span>Open ports</span><strong id="targetPorts">—</strong></div>
+              <div class="target-row"><span>Access level</span><strong id="targetAccess">USER / NONE</strong></div>
+              <div class="side-divider"></div>
+              <div class="notice">Este entorno recrea una máquina ficticia. Los comandos se procesan en el navegador: no hay conexiones de red ni ejecución en el sistema operativo.</div>
+            </section>
+            <section class="side-panel">
+              <div class="eyebrow">operator note</div>
+              <h3 style="margin-top:7px">Terminal protocol</h3>
+              <div class="notice">Observa las respuestas, relaciona los archivos y utiliza los comandos para descubrir el siguiente paso. No todas las rutas útiles estarán a simple vista.</div>
+              <p class="mobile-hint">TIP: desliza los chips para acceder a más comandos. También puedes escribir cualquier comando en la terminal.</p>
+            </section>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VICTORY -->
+  <div id="victoryOverlay" class="victory-overlay" role="dialog" aria-modal="true" aria-labelledby="victoryTitle">
+    <div class="victory-card">
+      <div class="confetti" aria-hidden="true"><i style="left:7%"></i><i style="left:17%;animation-delay:-1s"></i><i style="left:28%;animation-delay:-2s"></i><i style="left:39%;animation-delay:-.5s"></i><i style="left:51%;animation-delay:-1.6s"></i><i style="left:63%;animation-delay:-.9s"></i><i style="left:75%;animation-delay:-2.4s"></i><i style="left:87%;animation-delay:-.3s"></i><i style="left:94%;animation-delay:-1.9s"></i></div>
+      <div class="trophy">⌑</div>
+      <div class="eyebrow">mission accomplished · root obtained</div>
+      <h2 id="victoryTitle">SYSTEM <span class="green">OWNED.</span></h2>
+      <p>Jorge Andrés González Foronda, has completado FORONDA-34. Reconocimiento, enumeración, acceso SSH y escalada: todo superado. ¡Feliz cumpleaños número 34!</p>
+      <div id="finalFlag" class="flag-box">HTB{FORONDA_34_ROOTED}</div>
+      <label class="gift-label" for="giftMessage">Tu última recompensa · mensaje o ubicación del regalo</label>
+      <textarea id="giftMessage" class="gift-textarea" placeholder="Escribe aquí el mensaje especial o dónde encontrar tu regalo..."></textarea>
+      <div class="victory-actions"><button id="saveGiftBtn" class="primary-btn">Guardar mensaje</button><button id="closeVictoryBtn" class="secondary-btn">Volver al laboratorio</button></div>
+      <p class="muted" style="font:10px var(--mono);margin:17px 0 0">THE BEST HACK IS THE ONE THAT LEADS TO A GREAT MEMORY.</p>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Todo el laboratorio es una simulación local. No se ejecuta ningún comando del sistema
+      // ni se realizan conexiones a 10.10.34.34.
+      const USERNAME = 'George';
+      const LOGIN_PASSWORD = 'Foronda-34';
+      const TARGET = '10.10.34.34';
+      const STORAGE_KEY = 'foronda34_progress_v1';
+      const FLAG = 'HTB{FORONDA_34_ROOTED}';
+      const SSH_PASSWORD = 'G34_ssh_gateway!';
+      const SSH_BASE64 = 'R2VvcmdlOkczNF9zc2hfZ2F0ZXdheSE='; // George:G34_ssh_gateway!
+      const MAINTENANCE_KEY = 'GF34-MAINT-ROOT-2026';
+
+      // Diez checkpoints progresivos dentro de una sola terminal simulada.
+      const stages = [
+        { id: 'recon', name: 'Reconocimiento', short: 'RECON', label: '1. Reconocimiento del host', host: '10.10.34.34', channel: 'TCP / 22 · 80 · 8080', session: 'F34-L01', description: 'Comienza observando el objetivo principal. Identifica el host y los servicios que tiene publicados.', objective: 'Realiza el reconocimiento del objetivo y determina qué servicios están disponibles.', allowed: ['nmap'] },
+        { id: 'web', name: 'Huella web', short: 'WEB', label: '2. Descubrimiento de superficie web', host: '10.10.34.34:80', channel: 'HTTP / WEB NODE', session: 'F34-L02', description: 'Cambia el foco hacia el servicio web. Investiga las cabeceras, la página principal y las rutas públicas del servidor.', objective: 'Enumera las cabeceras HTTP, la página principal y el archivo robots.txt.', allowed: ['curl', 'cat'] },
+        { id: 'api', name: 'Enumeración API', short: 'API', label: '3. Enumeración de la API', host: '10.10.34.34:8080', channel: 'HTTP / API GATEWAY', session: 'F34-L03', description: 'Continúa la exploración en el gateway de la API de Foronda Systems.', objective: 'Inspecciona el índice de la API y valida el endpoint de salud.', allowed: ['curl'] },
+        { id: 'backup', name: 'Backup legacy', short: 'BACKUP', label: '4. Análisis del endpoint heredado', host: '10.10.34.34:8080/api/v1', channel: 'HTTP / LEGACY ADAPTER', session: 'F34-L04', description: 'Analiza el adaptador de compatibilidad que quedó activo tras una migración.', objective: 'Investiga el endpoint heredado y encuentra la evidencia que expone.', allowed: ['curl'] },
+        { id: 'creds', name: 'Credenciales', short: 'CREDS', label: '5. Recuperación de credenciales', host: 'LOCAL://CREDENTIAL-VAULT', channel: 'LOCAL DECODER', session: 'F34-L05', description: 'Pasa a analizar la evidencia recuperada y prepara la autenticación SSH.', objective: 'Decodifica la cadena recuperada y valida la identidad para el acceso SSH.', allowed: ['echo'] },
+        { id: 'ssh', name: 'Acceso SSH', short: 'SSH', label: '6. Autenticación SSH', host: '10.10.34.34:22', channel: 'SSH / REMOTE LOGIN', session: 'F34-L06', description: 'Autentica el acceso remoto SSH usando la credencial obtenida en el paso anterior.', objective: 'Establece una sesión SSH autenticada como George.', allowed: ['ssh'] },
+        { id: 'enum', name: 'Enum. local', short: 'ENUM', label: '7. Enumeración post-login', host: 'foronda-34:/home/george', channel: 'SSH / USER SHELL', session: 'F34-L07', description: 'Ya dentro del entorno de usuario, revisa el sistema y localiza la documentación de mantenimiento.', objective: 'Lee el mensaje de bienvenida y localiza el runbook de mantenimiento.', allowed: ['ls', 'cd', 'pwd', 'cat', 'find', 'grep'] },
+        { id: 'audit', name: 'Auditoría', short: 'AUDIT', label: '8. Revisión de configuración', host: 'foronda-34:/opt/foronda', channel: 'LOCAL / CONFIG AUDIT', session: 'F34-L08', description: 'Audita el servicio de mantenimiento y examina sus archivos de configuración.', objective: 'Revisa el runbook, la configuración y el helper de mantenimiento.', allowed: ['ls', 'cd', 'pwd', 'cat', 'find', 'grep'] },
+        { id: 'root', name: 'Escalada root', short: 'ROOT', label: '9. Validación de permisos y escalada', host: 'foronda-34:/usr/local/sbin', channel: 'SUDO / MAINTENANCE', session: 'F34-L09', description: 'Valida los permisos locales y completa el procedimiento controlado de mantenimiento.', objective: 'Audita los permisos y completa el procedimiento controlado de mantenimiento.', allowed: ['sudo', 'cat', 'ls', 'cd', 'pwd', 'find', 'grep', 'whoami', 'id'] },
+        { id: 'flag', name: 'Flag final', short: 'FLAG', label: '10. Lectura de la bandera final', host: 'foronda-34:/root/flag.txt', channel: 'ROOT / FINAL ARTIFACT', session: 'F34-L10', description: 'Última etapa. Recupera la prueba final para cerrar la operación de cumpleaños.', objective: 'Lee la bandera final y desbloquea la sorpresa de cumpleaños.', allowed: ['cat', 'ls', 'pwd', 'whoami', 'id'] }
+      ];
+
+      const $ = (id) => document.getElementById(id);
+      const screens = ['loginScreen', 'dashboardScreen', 'labScreen'];
+      let state = freshState();
+      let currentUser = USERNAME;
+      let commandHistory = [];
+      let historyIndex = 0;
+      let pendingSSH = false;
+      let currentLevelIndex = 0;
+      let toastTimer;
+
+      function freshState() {
+        return {
+          completed: { recon: false, web: false, api: false, backup: false, creds: false, ssh: false, enum: false, audit: false, root: false, flag: false },
+          commands: 0,
+          activeLevelIndex: 0,
+          connectionActive: true,
+          scanned: false,
+          webHeaders: false,
+          webHomeRead: false,
+          robotsRead: false,
+          apiIndexRead: false,
+          apiHealthRead: false,
+          backupRead: false,
+          credsDecoded: false,
+          sshConnected: false,
+          welcomeRead: false,
+          runbookLocated: false,
+          sudoListed: false,
+          maintenanceRead: false,
+          configRead: false,
+          helperRead: false,
+          keyRead: false,
+          rootShell: false,
+          flagRead: false,
+          cwd: '~',
+          giftMessage: '',
+          lastPlayed: null,
+          output: []
+        };
+      }
+
+      function loadSaved() {
+        try {
+          const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+          const saved = all[currentUser];
+          if (saved && typeof saved === 'object') state = { ...freshState(), ...saved, completed: { ...freshState().completed, ...(saved.completed || {}) } };
+          // La sesión vuelve al dashboard al recargar, pero el laboratorio se reanuda en una sola terminal.
+          state.connectionActive = false;
+          currentLevelIndex = getNextLevelIndex();
+          state.activeLevelIndex = currentLevelIndex;
+        } catch (err) { console.warn('No se pudo leer el progreso guardado.', err); }
+      }
+
+      function saveState() {
+        try {
+          const all = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+          all[currentUser] = { ...state, lastPlayed: new Date().toISOString(), output: [] };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+        } catch (err) { showToast('No se pudo guardar en este navegador.'); }
+      }
+
+      function resetState() {
+        state = freshState(); commandHistory = []; historyIndex = 0; pendingSSH = false;
+        saveState();
+      }
+
+      function hideScrollCue() {
+        $('scrollCue').classList.remove('show');
+      }
+
+      function showScrollCue() {
+        window.scrollTo(0, 0);
+        $('scrollCue').classList.add('show');
+      }
+
+      function showScreen(id) {
+        screens.forEach(screen => $(screen).classList.toggle('active', screen === id));
+        if (id !== 'dashboardScreen') hideScrollCue();
+        window.scrollTo(0, 0);
+        if (id === 'labScreen') setTimeout(() => $('commandInput').focus(), 80);
+      }
+
+      function getNextLevelIndex() {
+        const next = stages.findIndex(stage => !state.completed[stage.id]);
+        return next < 0 ? stages.length - 1 : next;
+      }
+
+      const quickCommands = ['help', 'nmap -sV -sC 10.10.34.34', 'ls -la', 'pwd', 'clear', 'history'];
+
+      function showToast(message) {
+        const el = $('toast'); el.textContent = message; el.classList.add('show');
+        clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+      }
+
+      function esc(str) {
+        return String(str).replace(/[&<>"']/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[ch]);
+      }
+
+      function progressCount() { return stages.filter(s => state.completed[s.id]).length; }
+      function progressPercent() { return Math.round(progressCount() / stages.length * 100); }
+
+      function renderMissions() {
+        const count = progressCount(); const pct = progressPercent();
+        $('kpiProgress').textContent = pct + '%';
+        $('kpiObjectives').textContent = count + '/10';
+        $('kpiCommands').textContent = state.commands;
+        const nextStage = stages.findIndex(stage => !state.completed[stage.id]);
+        currentLevelIndex = nextStage === -1 ? stages.length - 1 : nextStage;
+        state.activeLevelIndex = currentLevelIndex;
+        $('kpiLevel').textContent = nextStage === -1 ? 'DONE' : `LVL ${String(nextStage + 1).padStart(2, '0')}`;
+        $('dashProgressLabel').textContent = `${count} / 10 COMPLETE`;
+        $('dashProgressBar').style.width = pct + '%';
+        $('labPercent').textContent = pct + '% COMPLETE';
+        $('targetOs').textContent = state.scanned ? 'Linux · Ubuntu' : 'Unknown';
+        $('targetPorts').textContent = state.scanned ? '22, 80, 8080' : '—';
+        $('targetAccess').textContent = state.rootShell ? 'ROOT' : state.sshConnected ? 'USER / GEORGE' : 'USER / NONE';
+        $('sessionMode').textContent = state.sshConnected ? (state.rootShell ? 'ROOT SHELL' : 'SSH / REMOTE') : 'LOCAL TERMINAL';
+        $('terminalPrompt').textContent = state.rootShell ? 'root@foronda-34:/root#' : state.sshConnected ? 'george@foronda-34:~$' : 'george@foronda-34:~$';
+        $('continueChallengeBtn').style.display = state.commands > 0 ? 'inline-block' : 'none';
+        $('hudTargetStatus').textContent = state.scanned ? 'HOST IDENTIFIED' : 'UNMAPPED';
+        $('hudAccessTier').textContent = state.rootShell ? 'ROOT / UID 0' : state.sshConnected ? 'GEORGE / SSH' : 'LOCAL USER';
+        $('hudMissionProgress').textContent = `${String(count).padStart(2, '0')} / 10`;
+        const activeStageId = nextStage === -1 ? 'flag' : stages[nextStage].id;
+        $('labLevelTitle').innerHTML = nextStage === -1
+          ? 'ALL LEVELS. <span class="green">COMPLETE.</span>'
+          : `LEVEL ${String(nextStage + 1).padStart(2, '0')}. <span class="green">${esc(stages[nextStage].name)}.</span>`;
+        $('labTarget').textContent = TARGET;
+
+        $('dashboardMissionList').innerHTML = stages.map((s, i) => `
+          <div class="mission-step ${state.completed[s.id] ? 'done' : (s.id === activeStageId ? 'active' : '')}">
+            <div class="step-num">0${i + 1} // ${s.short}</div>
+            <div class="step-name">${s.name}</div>
+            <div class="step-state">${state.completed[s.id] ? '✓ complete' : '○ pending'}</div>
+          </div>`).join('');
+
+        $('objectiveList').innerHTML = stages.map((s, i) => `
+          <div class="objective ${state.completed[s.id] ? 'done' : ''}"><span class="check">${state.completed[s.id] ? '✓' : '○'}</span><span>${esc(s.label)}</span></div>`).join('');
+      }
+
+      function pushLine(text, type = '') {
+        const output = $('terminalOutput');
+        const line = document.createElement('div');
+        line.className = 'terminal-line ' + (type ? type + '-line' : '');
+        line.textContent = text;
+        output.appendChild(line);
+        output.scrollTop = output.scrollHeight;
+      }
+
+      function pushHtml(html, type = '') {
+        const output = $('terminalOutput');
+        const line = document.createElement('div');
+        line.className = 'terminal-line ' + (type ? type + '-line' : '');
+        line.innerHTML = html;
+        output.appendChild(line);
+        output.scrollTop = output.scrollHeight;
+      }
+
+      function commandEcho(command) {
+        const remote = state.sshConnected ? (state.rootShell ? 'root@foronda-34' : 'george@foronda-34') : 'george@foronda-34';
+        const path = state.sshConnected ? (state.rootShell ? '/root' : '/home/george') : state.cwd;
+        const shortPath = path === '~' ? '~' : path.replace('/home/george', '~');
+        pushHtml(`<span class="prompt">${esc(remote)}</span>:<span class="path">${esc(shortPath)}</span>$ ${esc(command)}`);
+      }
+
+      function updateAfterCommand() {
+        renderMissions(); saveState();
+        if (state.completed.flag) setTimeout(openVictory, 450);
+      }
+
+      function complete(stageId, message) {
+        if (!state.completed[stageId]) {
+          state.completed[stageId] = true;
+          const stageNumber = stages.findIndex(s => s.id === stageId) + 1;
+          pushLine('[+] CHECKPOINT ' + String(stageNumber).padStart(2, '0') + '/10 COMPLETE: ' + message, 'success');
+          pushLine('[+] OBJECTIVE CLEARED // sigue investigando en esta misma terminal.', 'info');
+          showToast(message + ' — checkpoint desbloqueado');
+        }
+      }
+
+      function printWelcome() {
+        const output = $('terminalOutput'); output.innerHTML = '';
+        pushLine('FORONDA-34 // BIRTHDAY LAB // TARGET 10.10.34.34', 'success');
+        pushLine('Unified simulated terminal · 10 progressive checkpoints · no real network activity', 'muted');
+        pushLine('────────────────────────────────────────────────────────────────────', 'muted');
+        pushLine('OPERATOR: george  |  MACHINE: foronda-34  |  DIFFICULTY: MEDIUM-HARD', 'info');
+        pushLine('OBJECTIVE: investiga el entorno, consigue acceso y captura la flag final.', 'warning');
+        if (state.commands > 0) pushLine(`Progreso restaurado: ${progressCount()}/10 checkpoints · ${state.commands} comandos registrados.`, 'info');
+        if (state.sshConnected) pushLine('Authenticated identity: ' + (state.rootShell ? 'root' : 'george'), 'success');
+        pushLine('Escribe help para consultar los comandos disponibles.', 'muted');
+        pushLine('');
+      }
+
+      function normalizePath(path) {
+        if (!path || path === '~') return state.sshConnected ? '/home/george' : '~';
+        if (path.startsWith('~/')) return '/home/george/' + path.slice(2);
+        if (path.startsWith('/')) return path.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
+        const base = state.sshConnected ? (state.rootShell ? '/root' : '/home/george') : state.cwd;
+        const full = (base === '~' ? '~/' : base + '/') + path;
+        const parts = [];
+        full.split('/').forEach(p => { if (!p || p === '.') return; if (p === '..') parts.pop(); else parts.push(p); });
+        return (full.startsWith('/') ? '/' : '') + parts.join('/');
+      }
+
+      const files = {
+        '~': ['.bash_history', '.profile', 'notes.txt', 'recon/'],
+        '/home/george': ['.bashrc', '.cache/', 'welcome.txt'],
+        '/home/george/.cache': ['session.tmp'],
+        '/var/www': ['html/', 'api-gateway/'],
+        '/var/www/html': ['index.html', 'robots.txt', 'assets/'],
+        '/var/www/html/assets': ['app.js', 'main.css'],
+        '/var/www/api-gateway': ['README.md', 'openapi.json'],
+        '/opt': ['foronda/'],
+        '/opt/foronda': ['.maintenance_key', 'README.md', 'maintenance.conf'],
+        '/usr/local/sbin': ['foronda-maintenance'],
+        '/root': ['.bashrc', 'flag.txt', 'proof.txt']
+      };
+
+      const fileContents = {
+        '~/.bash_history': 'ls -la\ncat notes.txt\n# Remember: enumerate before assuming.',
+        '~/notes.txt': 'Scope: 10.10.34.34\nA good operator observes first, then enumerates services.\nDo not trust a directory listing to tell the whole story.',
+        '/home/george/welcome.txt': 'Welcome, George.\n\nThe web stack was moved recently. The maintenance team left a short runbook under /opt/foronda.\nThe old backup endpoint still exists for compatibility.\n\n— ops',
+        '/home/george/.cache/session.tmp': 'cached_session=inactive\nuser=george\n',
+        '/var/www/html/index.html': '<html><title>Foronda Systems</title><body>Foronda Systems — engineering portal.</body></html>',
+        '/var/www/html/robots.txt': 'User-agent: *\nDisallow: /internal-api/\nDisallow: /backup-console/\n# API gateway documentation moved to :8080/api/v1/',
+        '/var/www/html/assets/app.js': 'const apiBase = "http://10.10.34.34:8080/api/v1/";\n// legacy backup client: GET backup?format=legacy',
+        '/var/www/api-gateway/README.md': 'API gateway v1\nOpenAPI schema: /api/v1/\nLegacy backup adapter remains enabled for migration.',
+        '/var/www/api-gateway/openapi.json': '{"openapi":"3.0.0","paths":{"/health":{"get":{}},"/backup":{"get":{"parameters":[{"name":"format","in":"query","example":"legacy"}]}}}}',
+        '/opt/foronda/README.md': 'FORONDA MAINTENANCE RUNBOOK\n\nThe maintenance helper is intentionally narrow. Review maintenance.conf and the helper before invoking it.\nA root-owned key is used by the audit mode.\nCheck the hidden files in this directory; backup artifacts are not shown by a default listing.',
+        '/opt/foronda/maintenance.conf': 'SERVICE=foronda-maintenance\nMODE=audit\nKEY_FILE=/opt/foronda/.maintenance_key\nEXPECTED_ARGUMENT=--audit\nSUDO_POLICY=NOPASSWD',
+        '/opt/foronda/.maintenance_key': MAINTENANCE_KEY,
+        '/usr/local/sbin/foronda-maintenance': '#!/usr/bin/env simulated-shell\n# Foronda maintenance helper (simulation)\n# Allowed sudo command: this helper only.\n# Usage: foronda-maintenance --audit <key>\n# The helper compares <key> with /opt/foronda/.maintenance_key.\n# On success it opens the restricted maintenance console as root.',
+        '/root/proof.txt': 'You followed the trail instead of guessing.\nThe system is yours — in this birthday lab.',
+        '/root/flag.txt': FLAG
+      };
+
+      function getFile(path) {
+        const normalized = normalizePath(path);
+        if (fileContents[normalized] !== undefined) return fileContents[normalized];
+        // Alias common relative paths from shell home.
+        const aliases = {
+          'notes.txt': '~/notes.txt', 'welcome.txt': '/home/george/welcome.txt', 'robots.txt': '/var/www/html/robots.txt',
+          'maintenance.conf': '/opt/foronda/maintenance.conf', '.maintenance_key': '/opt/foronda/.maintenance_key',
+          'README.md': '/opt/foronda/README.md', 'foronda-maintenance': '/usr/local/sbin/foronda-maintenance',
+          'flag.txt': '/root/flag.txt'
+        };
+        if (aliases[path] && fileContents[aliases[path]] !== undefined) return fileContents[aliases[path]];
+        return null;
+      }
+
+      function requireRemote() {
+        if (!state.sshConnected) { pushLine('bash: operación disponible solo dentro de la sesión remota.', 'error'); return false; }
+        return true;
+      }
+
+      function base64Decode(raw) {
+        try {
+          const binary = atob(raw.trim());
+          const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+          return new TextDecoder().decode(bytes);
+        } catch (e) { return null; }
+      }
+
+      function runCommand(rawCommand) {
+        const command = rawCommand.trim();
+        if (!command) return;
+        state.commands += 1;
+        commandHistory.push(command); historyIndex = commandHistory.length;
+        commandEcho(command);
+
+        if (!state.connectionActive) {
+          pushLine('Terminal pausada. Pulsa “Empezar el reto” o “Continuar sesión” para reanudar.', 'warning');
+          return;
+        }
+        if (pendingSSH) {
+          pendingSSH = false;
+          if (command === SSH_PASSWORD) {
+            state.sshConnected = true; state.cwd = '/home/george';
+            complete('ssh', 'Sesión SSH establecida');
+            pushLine('Authenticated to ' + TARGET + ' as George.', 'success');
+            pushLine('Linux foronda-34 6.8.0-34-generic x86_64', 'muted');
+            pushLine('Last login: simulated session · welcome, George.', 'info');
+          } else {
+            pushLine('Permission denied, please try again.', 'error');
+            pushLine('La autenticación no coincidió. Vuelve a iniciar la conexión SSH.', 'muted');
+          }
+          updateAfterCommand(); return;
+        }
+
+        const stage = stages[currentLevelIndex];
+
+        // Pipeline: echo '<base64>' | base64 -d
+        const pipeMatch = command.match(/^echo\s+(['"]?)(.*?)\1\s*\|\s*base64\s+-d\s*$/i);
+        if (pipeMatch) {
+          const decoded = base64Decode(pipeMatch[2]);
+          if (!decoded) pushLine('base64: entrada no válida', 'error');
+          else {
+            pushLine(decoded, 'success');
+            if (decoded === 'George:' + SSH_PASSWORD) {
+              if (!state.completed.backup) pushLine('[i] Credencial válida, pero primero registra el checkpoint del backup heredado.', 'warning');
+              else { state.credsDecoded = true; complete('creds', 'Credenciales recuperadas'); }
+            } else pushLine('[i] Cadena decodificada. Analiza el contenido.', 'muted');
+          }
+          updateAfterCommand(); return;
+        }
+
+        const tokens = command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) || [];
+        const cmd = (tokens[0] || '').toLowerCase();
+        const args = tokens.slice(1).map(t => t.replace(/^['"]|['"]$/g, ''));
+
+        switch (cmd) {
+          case 'help': {
+            pushLine('FORONDA-34 // COMANDOS DISPONIBLES', 'info');
+            pushLine('  nmap · ls · cd · pwd · cat · grep · find · curl · echo · base64 · ssh · sudo · whoami · id · history · clear');
+            pushLine('CHECKPOINT ' + String(currentLevelIndex + 1).padStart(2, '0') + '/10 — ' + stage.objective, 'muted');
+            pushLine('Una sola terminal. Diez objetivos progresivos. El progreso se guarda automáticamente.', 'muted');
+            break;
+          }
+
+          case 'clear': $('terminalOutput').innerHTML = ''; break;
+          case 'history': commandHistory.forEach((c, i) => pushLine(`${String(i + 1).padStart(3, ' ')}  ${c}`, 'muted')); break;
+          case 'echo': pushLine(args.join(' ')); break;
+          case 'pwd':
+            pushLine(state.sshConnected ? (state.rootShell ? '/root' : '/home/george') : state.cwd);
+            break;
+
+          case 'nmap': {
+            const host = args[args.length - 1];
+            if (host !== TARGET) { pushLine(`Failed to resolve "${host || ''}". El scope autorizado es ${TARGET}.`, 'error'); break; }
+            if (args.length < 2 || !args.some(a => a.includes('sV') || a.includes('sC'))) {
+              pushLine('Nmap scan report for ' + TARGET, 'info'); pushLine('Sugerencia de sintaxis: combina detección de versión y scripts por defecto.', 'warning'); break;
+            }
+            state.scanned = true; state.webHeaders = false;
+            pushLine('Starting Nmap 7.94 ( simulated ) at 11:34 COT', 'muted');
+            pushLine(`Nmap scan report for ${TARGET}`); pushLine('Host is up (0.021s latency).');
+            pushLine('PORT     STATE SERVICE  VERSION', 'info');
+            pushLine('22/tcp   open  ssh      OpenSSH 9.6p1 Ubuntu 3ubuntu13');
+            pushLine('80/tcp   open  http     nginx 1.24.0');
+            pushLine('8080/tcp open  http     Foronda API gateway 1.8');
+            pushLine('OS details: Linux 6.x · Ubuntu (confidence 94%)', 'muted');
+            pushLine('Nmap done: 1 IP address (1 host up) scanned.', 'success');
+            complete('recon', 'Reconocimiento completado');
+            break;
+          }
+
+          case 'ls': {
+            const long = args.includes('-la') || args.includes('-al') || args.includes('-l');
+            const targetArg = args.find(a => !a.startsWith('-'));
+            const path = targetArg ? normalizePath(targetArg) : (state.sshConnected ? (state.rootShell ? '/root' : '/home/george') : state.cwd);
+            if (path === '/root' && !state.rootShell) { pushLine('ls: cannot open directory \'/root\': Permission denied', 'error'); break; }
+            const list = files[path];
+            if (!list) { pushLine(`ls: cannot access '${targetArg || path}': No such file or directory`, 'error'); break; }
+            if (long) {
+              pushLine('total ' + list.length);
+              list.forEach(name => {
+                const hidden = name.startsWith('.');
+                const isDir = name.endsWith('/');
+                const perm = isDir ? 'drwxr-xr-x' : hidden ? '-rw-------' : '-rw-r--r--';
+                pushLine(`${perm}  ${hidden ? '1 root root' : '1 george george'}  ${String(isDir ? 4096 : 420).padStart(5)} Dec 21 11:34 ${name}`, hidden ? 'warning' : '');
+              });
+            } else pushLine(list.filter(n => !n.startsWith('.')).join('    '));
+            break;
+          }
+
+          case 'cd': {
+            const dest = args[0] || (state.sshConnected ? '/home/george' : '~');
+            const path = normalizePath(dest);
+            if (path === '/root' && !state.rootShell) { pushLine('bash: cd: /root: Permission denied', 'error'); break; }
+            if (files[path]) { state.cwd = path; pushLine(''); }
+            else pushLine(`bash: cd: ${dest}: No such file or directory`, 'error');
+            break;
+          }
+
+          case 'cat': {
+            if (!args.length) { pushLine('cat: falta el nombre del archivo', 'error'); break; }
+            const path = args[0];
+            if ((path === '/root/flag.txt' || path === 'flag.txt' || path === '/root/proof.txt') && !state.rootShell) {
+              pushLine(`cat: ${path}: Permission denied`, 'error'); break;
+            }
+            const isMaintenanceKey = path === '/opt/foronda/.maintenance_key' || path === '.maintenance_key';
+            const isMaintenanceArtifact = isMaintenanceKey || path === '/opt/foronda/README.md' || path === '/opt/foronda/maintenance.conf' || path === 'README.md' || path === 'maintenance.conf' || path === 'foronda-maintenance' || path === '/usr/local/sbin/foronda-maintenance';
+            if (isMaintenanceArtifact && (!state.sshConnected || !state.completed.enum)) {
+              pushLine(`cat: ${path}: Permission denied`, 'error');
+              pushLine('Primero completa la enumeración local del usuario.', 'muted');
+              break;
+            }
+            if (isMaintenanceKey && (!state.sshConnected || !state.completed.audit || !state.sudoListed)) {
+              pushLine(`cat: ${path}: Permission denied`, 'error');
+              pushLine('El acceso al artefacto de auditoría requiere completar la revisión del servicio y consultar la política local.', 'muted');
+              break;
+            }
+            const content = getFile(path);
+            if (content === null) { pushLine(`cat: ${path}: No such file or directory`, 'error'); break; }
+            content.split('\n').forEach(line => pushLine(line, path.includes('maintenance_key') ? 'warning' : ''));
+            if (path === '/var/www/html/robots.txt' || path === 'robots.txt') {
+              state.robotsRead = true;
+              pushLine('[i] Se ha registrado una fuente de descubrimiento web.', 'muted');
+            }
+            if (path === '/home/george/welcome.txt' || path === 'welcome.txt') state.welcomeRead = true;
+            if (path === '/opt/foronda/README.md' || path === 'README.md') state.maintenanceRead = true;
+            if (path === '/opt/foronda/maintenance.conf' || path === 'maintenance.conf') state.configRead = true;
+            if (path === '/usr/local/sbin/foronda-maintenance' || path === 'foronda-maintenance') state.helperRead = true;
+            if (path === '/opt/foronda/.maintenance_key' || path === '.maintenance_key') state.keyRead = true;
+            if (path === '/root/flag.txt' || path === 'flag.txt') {
+              state.flagRead = true;
+              complete('flag', 'Bandera final capturada');
+              pushLine('[+] FINAL FLAG CAPTURED. MISSION COMPLETE.', 'success');
+            }
+            if (state.welcomeRead && state.runbookLocated) complete('enum', 'Enumeración local completada');
+            if (state.maintenanceRead && state.configRead && state.helperRead) complete('audit', 'Auditoría de mantenimiento completada');
+            break;
+          }
+
+          case 'grep': {
+            if (args.length < 2) { pushLine('Uso: grep <texto> <archivo>', 'warning'); break; }
+            const search = args[0]; const content = getFile(args[1]);
+            if (content === null) { pushLine(`grep: ${args[1]}: No such file or directory`, 'error'); break; }
+            const matches = content.split('\n').filter(line => line.toLowerCase().includes(search.toLowerCase()));
+            if (matches.length) matches.forEach(line => pushLine(line, 'success'));
+            else pushLine('No matches found.');
+            break;
+          }
+
+          case 'find': {
+            const rootArg = args.find(a => a.startsWith('/')) || args.find(a => a === '~') || (state.sshConnected ? '/home/george' : '/var/www');
+            const root = normalizePath(rootArg);
+            const known = {
+              '/var/www': ['/var/www/html/index.html', '/var/www/html/robots.txt', '/var/www/html/assets/app.js', '/var/www/html/assets/main.css', '/var/www/api-gateway/README.md', '/var/www/api-gateway/openapi.json'],
+              '/var/www/html': ['/var/www/html/index.html', '/var/www/html/robots.txt', '/var/www/html/assets/app.js', '/var/www/html/assets/main.css'],
+              '/opt': ['/opt/foronda/README.md', '/opt/foronda/maintenance.conf', '/opt/foronda/.maintenance_key'],
+              '/opt/foronda': ['/opt/foronda/README.md', '/opt/foronda/maintenance.conf', '/opt/foronda/.maintenance_key'],
+              '/home/george': ['/home/george/welcome.txt', '/home/george/.cache/session.tmp'],
+              '/': ['/var/www/html/robots.txt', '/opt/foronda/README.md', '/opt/foronda/maintenance.conf', '/opt/foronda/.maintenance_key']
+            };
+            if (!known[root]) { pushLine(`find: '${rootArg}': No such file or directory`, 'error'); break; }
+            if (root.startsWith('/opt') && !state.sshConnected) { pushLine('find: acceso restringido. Inicia una sesión local de usuario.', 'error'); break; }
+            if (root === '/' && !state.rootShell) {
+              known[root].filter(p => !p.startsWith('/opt')).forEach(p => pushLine(p));
+              pushLine('find: /root: Permission denied', 'warning');
+            } else known[root].forEach(p => pushLine(p, p.includes('.maintenance_key') ? 'warning' : ''));
+            if (root === '/opt/foronda' || root === '/opt') state.runbookLocated = true;
+            if (state.welcomeRead && state.runbookLocated) complete('enum', 'Enumeración local completada');
+            break;
+          }
+
+          case 'curl': {
+            const url = args.find(a => a.startsWith('http://') || a.startsWith('https://'));
+            if (!url) { pushLine('curl: falta una URL', 'error'); break; }
+            if (!state.scanned) { pushLine('curl: host desconocido. Completa primero el reconocimiento del objetivo.', 'warning'); break; }
+            const headersOnly = args.includes('-I') || args.includes('-i');
+            const normalizedUrl = url.replace(/\/$/, '');
+            if (normalizedUrl === `http://${TARGET}` || normalizedUrl === `http://${TARGET}/`) {
+              if (headersOnly) {
+                state.webHeaders = true;
+                pushLine('HTTP/1.1 200 OK', 'success'); pushLine('Server: nginx/1.24.0'); pushLine('X-Powered-By: Foronda-API-Gateway'); pushLine('X-Api-Port: 8080'); pushLine('Content-Type: text/html; charset=utf-8');
+              } else {
+                state.webHomeRead = true;
+                pushLine('Foronda Systems — engineering portal. Use the published paths to continue.', 'success');
+                pushLine('<!-- legacy services are documented outside the public landing page -->', 'muted');
+              }
+            } else if (normalizedUrl === `http://${TARGET}/robots.txt`) {
+              pushLine('User-agent: *'); pushLine('Disallow: /internal-api/'); pushLine('Disallow: /backup-console/'); pushLine('# API gateway documentation moved to :8080/api/v1/', 'info');
+              state.robotsRead = true;
+            } else if (normalizedUrl === `http://${TARGET}/api-docs`) {
+              pushLine('404 Not Found — API documentation has moved.', 'warning');
+              pushLine('Server: nginx/1.24.0');
+            } else if (normalizedUrl === `http://${TARGET}/internal-api/` || normalizedUrl === `http://${TARGET}/backup-console/`) {
+              pushLine('403 Forbidden — reverse proxy policy.', 'error');
+            } else if (normalizedUrl === `http://${TARGET}:8080/api/v1` || normalizedUrl === `http://${TARGET}:8080/api/v1/`) {
+              if (!state.completed.web) {
+                pushLine('403 Challenge sequence incomplete: finish the public web footprint first.', 'warning');
+              } else {
+                pushLine('{', 'muted'); pushLine('  "service": "Foronda API Gateway",'); pushLine('  "version": "1.8",'); pushLine('  "routes": ["/health", "/backup?format=legacy"],'); pushLine('  "note": "legacy adapter retained for migration"', 'info'); pushLine('}');
+                state.apiIndexRead = true;
+              }
+            } else if (normalizedUrl === `http://${TARGET}:8080/api/v1/health`) {
+              if (!state.apiIndexRead) pushLine('403 Challenge sequence incomplete: inspect the API index first.', 'warning');
+              else {
+                pushLine('{ "status": "healthy", "service": "foronda-api", "backup_adapter": "legacy" }', 'success');
+                state.apiHealthRead = true;
+              }
+            } else if (normalizedUrl === `http://${TARGET}:8080/api/v1/backup?format=legacy`) {
+              if (!state.completed.api) {
+                pushLine('403 Challenge sequence incomplete: inspect the API index and health route first.', 'warning');
+              } else {
+                pushLine('{', 'muted'); pushLine('  "status": "ok",'); pushLine('  "format": "legacy",'); pushLine(`  "operator": "George",`); pushLine(`  "credential_b64": "${SSH_BASE64}"` , 'warning'); pushLine('}', 'muted');
+                state.backupRead = true;
+              }
+            } else if (normalizedUrl === `http://${TARGET}:8080/api/v1/backup`) {
+              pushLine('400 Bad Request — parameter "format" is required.', 'warning');
+            } else {
+              pushLine(`curl: (7) Failed to connect / 404 — ${url}`, 'error');
+            }
+            if (state.webHeaders && state.webHomeRead && state.robotsRead) {
+              complete('web', 'Superficie web enumerada');
+            }
+            if (state.apiIndexRead && state.apiHealthRead) {
+              complete('api', 'Enumeración de la API completada');
+            }
+            if (state.backupRead) complete('backup', 'Endpoint heredado inspeccionado');
+            break;
+          }
+
+          case 'ssh': {
+            const destination = args[0] || '';
+            if (destination.toLowerCase() !== `george@${TARGET}`.toLowerCase()) {
+              pushLine('ssh: destino no reconocido. El laboratorio solo permite el host indicado en scope.', 'error'); break;
+            }
+            if (!state.scanned || !state.completed.backup || !state.credsDecoded) {
+              pushLine('ssh: acceso denegado. La ruta de acceso todavía no está completa.', 'warning');
+              pushLine('La autenticación remota requiere que hayas encontrado y decodificado la credencial.', 'muted'); break;
+            }
+            if (state.sshConnected) { pushLine('Ya existe una sesión remota activa.'); break; }
+            pendingSSH = true;
+            pushLine('george@10.10.34.34 password:', 'info');
+            pushLine('(simulación) Introduce la contraseña recuperada en el siguiente prompt.', 'muted');
+            break;
+          }
+
+          case 'sudo': {
+            if (!requireRemote()) break;
+            if (args[0] === '-l') {
+              if (!state.completed.audit) {
+                pushLine('sudo: policy query withheld until the maintenance service has been audited.', 'warning');
+                break;
+              }
+              state.sudoListed = true;
+              pushLine('Matching Defaults entries for george on foronda-34:', 'muted');
+              pushLine('    env_reset, secure_path=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin');
+              pushLine('User george may run the following commands on foronda-34:', 'success');
+              pushLine('    (root) NOPASSWD: /usr/local/sbin/foronda-maintenance');
+              pushLine('Policy note: the allowed helper has a restricted audit mode.', 'info');
+              break;
+            }
+            const expected = ['/usr/local/sbin/foronda-maintenance', 'foronda-maintenance'];
+            const executable = args[0];
+            if (!state.sudoListed || !expected.includes(executable)) {
+              pushLine('sudo: comando no permitido o permisos no consultados. Revisa sudo -l.', 'error'); break;
+            }
+            if (args[1] !== '--audit' || !args[2]) {
+              pushLine('Usage: foronda-maintenance --audit <key>', 'warning'); break;
+            }
+            if (!state.maintenanceRead || !state.configRead || !state.helperRead || !state.keyRead || !state.completed.audit) {
+              pushLine('maintenance: audit prerequisites incomplete. Review the runbook, config, helper and hidden key file.', 'warning'); break;
+            }
+            if (args[2] !== MAINTENANCE_KEY) {
+              pushLine('maintenance: key rejected. No changes made.', 'error'); break;
+            }
+            state.rootShell = true; state.cwd = '/root';
+            pushLine('[maintenance] key accepted.', 'success');
+            pushLine('[maintenance] opening restricted root console...', 'success');
+            pushLine('uid=0(root) gid=0(root) groups=0(root)', 'success');
+            complete('root', 'Escalada a root completada');
+            break;
+          }
+
+          case 'whoami':
+            if (!state.sshConnected) pushLine('george');
+            else pushLine(state.rootShell ? 'root' : 'george', state.rootShell ? 'success' : '');
+            break;
+
+          case 'id':
+            if (!state.sshConnected) pushLine('uid=1000(george) gid=1000(george) groups=1000(george)');
+            else pushLine(state.rootShell ? 'uid=0(root) gid=0(root) groups=0(root)' : 'uid=1000(george) gid=1000(george) groups=1000(george)');
+            break;
+
+          default:
+            pushLine(`${cmd}: command not found. Escribe help para consultar los comandos disponibles.`, 'error');
+        }
+
+        if (state.rootShell && !state.completed.root) complete('root', 'Escalada a root completada');
+        if (state.rootShell && state.completed.flag) pushLine('Flag already captured.', 'success');
+        updateAfterCommand();
+      }
+
+      function openVictory() {
+        $('giftMessage').value = state.giftMessage || '';
+        $('victoryOverlay').classList.add('show');
+      }
+
+      function startLab() {
+        if (state.completed.flag) { openVictory(); return; }
+        state.connectionActive = true;
+        currentLevelIndex = getNextLevelIndex();
+        state.activeLevelIndex = currentLevelIndex;
+        pendingSSH = false;
+        commandHistory = []; historyIndex = 0;
+        $('terminalTitle').textContent = 'george@foronda-34: ~ — unified session';
+        $('terminalPrompt').textContent = state.sshConnected ? (state.rootShell ? 'root@foronda-34:/root#' : 'george@foronda-34:~$') : 'george@foronda-34:~$';
+        $('quickbar').innerHTML = quickCommands.map(command => `<button class="chip" data-command="${esc(command)}">${esc(command.length > 31 ? command.slice(0, 28) + '…' : command)}</button>`).join('');
+        showScreen('labScreen');
+        printWelcome();
+        renderMissions();
+        saveState();
+      }
+
+      function doReset() {
+        if (!confirm('¿Reiniciar todo el progreso de FORONDA-34? Esta acción no se puede deshacer.')) return;
+        resetState(); currentLevelIndex = 0; state.connectionActive = true; renderMissions();
+        $('victoryOverlay').classList.remove('show');
+        showScreen('labScreen'); printWelcome();
+        showToast('Progreso reiniciado. FORONDA-34 vuelve al nivel 01.');
+      }
+
+      $('loginForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const username = $('username').value.trim();
+        const password = $('password').value;
+        if (username === USERNAME && password === LOGIN_PASSWORD) {
+          currentUser = USERNAME; loadSaved(); $('loginError').textContent = '';
+          renderMissions(); showScreen('dashboardScreen'); showScrollCue();
+        } else {
+          $('loginError').textContent = 'ACCESS DENIED // credenciales incorrectas.';
+        }
+      });
+
+      $('scrollCue').addEventListener('click', () => {
+        $('missionOverview').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        hideScrollCue();
+      });
+      window.addEventListener('scroll', () => {
+        if ($('dashboardScreen').classList.contains('active') && window.scrollY > 35) hideScrollCue();
+      }, { passive: true });
+
+      $('startChallengeBtn').addEventListener('click', startLab);
+      $('continueChallengeBtn').addEventListener('click', startLab);
+      $('backDashboardBtn').addEventListener('click', () => { state.connectionActive = false; saveState(); renderMissions(); showScreen('dashboardScreen'); });
+      $('resetProgressBtn').addEventListener('click', doReset);
+      $('labResetBtn').addEventListener('click', doReset);
+      $('commandForm').addEventListener('submit', (event) => {
+        event.preventDefault();
+        const input = $('commandInput'); const value = input.value;
+        input.value = ''; runCommand(value); input.focus();
+      });
+      $('commandInput').addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowUp') {
+          event.preventDefault(); if (historyIndex > 0) historyIndex--;
+          $('commandInput').value = commandHistory[historyIndex] || '';
+        } else if (event.key === 'ArrowDown') {
+          event.preventDefault(); if (historyIndex < commandHistory.length) historyIndex++;
+          $('commandInput').value = commandHistory[historyIndex] || '';
+        }
+      });
+      $('quickbar').addEventListener('click', (event) => {
+        const chip = event.target.closest('.chip');
+        if (!chip) return;
+        $('commandInput').value = chip.dataset.command;
+        $('commandForm').requestSubmit();
+      });
+      $('saveGiftBtn').addEventListener('click', () => {
+        state.giftMessage = $('giftMessage').value.trim(); saveState(); showToast('Mensaje de cumpleaños guardado en este dispositivo.');
+      });
+      $('giftMessage').addEventListener('input', () => { state.giftMessage = $('giftMessage').value; saveState(); });
+      $('closeVictoryBtn').addEventListener('click', () => { $('victoryOverlay').classList.remove('show'); showScreen('labScreen'); });
+
+      // Fondo animado estilo flujo de logs. Se adapta al tamaño y respeta reduced-motion.
+      const canvas = $('matrix'); const ctx = canvas.getContext('2d');
+      let columns = 0; let drops = []; let frame = 0;
+      const glyphs = '01{}[]$#>_./:;abcdef0123456789';
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        canvas.width = Math.floor(window.innerWidth * dpr); canvas.height = Math.floor(window.innerHeight * dpr);
+        canvas.style.width = window.innerWidth + 'px'; canvas.style.height = window.innerHeight + 'px';
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        columns = Math.ceil(window.innerWidth / 17); drops = Array.from({ length: columns }, () => Math.random() * -40);
+      }
+      function drawMatrix() {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        frame++;
+        if (frame % 2) { requestAnimationFrame(drawMatrix); return; }
+        ctx.fillStyle = 'rgba(8, 13, 18, 0.12)'; ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+        ctx.font = '10px ui-monospace, monospace';
+        for (let i = 0; i < drops.length; i++) {
+          const glyph = glyphs[Math.floor(Math.random() * glyphs.length)];
+          ctx.fillStyle = Math.random() > .94 ? 'rgba(87,223,255,.62)' : 'rgba(124,255,194,.36)';
+          ctx.fillText(glyph, i * 17, drops[i] * 15);
+          if (drops[i] * 15 > window.innerHeight && Math.random() > .978) drops[i] = 0;
+          drops[i] += .35 + Math.random() * .25;
+        }
+        requestAnimationFrame(drawMatrix);
+      }
+      resizeCanvas(); window.addEventListener('resize', resizeCanvas); requestAnimationFrame(drawMatrix);
+
+      // Inicializa el dashboard y una única terminal continua para los diez checkpoints.
+      renderMissions();
+    })();
+  </script>
+</body>
+</html>
